@@ -56,6 +56,15 @@
     }
     if (!cov || !cov.lines) return importPanel(box, from, to);
     if (await autoSync(cov)) cov = await api.salesCoverage().catch(() => cov);
+    // one-time: bring in the last 2 months again so paid orders still "open" in Square (e.g. online orders) are counted
+    let fixed = null; try { fixed = localStorage.getItem('kds.sales.openfix'); } catch (_) {}
+    if (!fixed && api.mode !== 'demo') {
+      try {
+        await importRange(addDays(today(), -62), today(), (a, e) => { box.innerHTML = `<div class="muted">Updating sales from Square (one-time, about a minute)… ${esc(fmtRange(a, e))}</div>`; });
+        try { localStorage.setItem('kds.sales.openfix', '1'); } catch (_) {}
+        cov = await api.salesCoverage().catch(() => cov);
+      } catch (e) { console.warn(e); }
+    }
 
     // a range that ends today: compare whole days only (today is still trading)
     let note = '';
