@@ -417,7 +417,8 @@
       <div class="tabs" id="rtabs">${[['sales', 'Sales & trends'], ['summary', 'Kitchen summary'], ['station', 'By station'], ['item', 'By item'], ['order', 'By order'], ['hour', 'By hour']].map(([k, l], i) => `<button data-t="${k}" class="${k === tab0 ? 'on' : ''}">${l}</button>`).join('')}
         <span class="grow"></span><button class="btn sm" id="csv">⬇ Download CSV</button></div>
       <div id="rout"><div class="muted">Loading…</div></div>
-      <p class="faint" style="font-size:.82em" id="rfoot">Times are measured from when the order reached the kitchen. "Forced" bumps (finished without a station bump, or end-of-day close) are excluded from time averages.</p>
+      <p class="faint" style="font-size:.82em" id="rfoot">Times are measured from when the order reached the kitchen. "Forced" bumps (finished without a station bump, or end-of-day close) are excluded from time averages.
+        <br>$ = net sales from Square (after discounts; cancelled and refunded items left out). <b>≈</b> = estimated from the menu price, for sales not yet brought in from Square.</p>
     </div>${demoFlag()}`;
     const R = { rows: [], tab: tab0, table: null, loaded: '' };
     K.$('#rng').onclick = (e) => {
@@ -450,6 +451,12 @@
       if (R.loaded === key) return draw();
       K.$('#rout').innerHTML = '<div class="muted">Loading…</div>';
       const f = new Date(K.$('#rf').value + 'T00:00:00'), t = new Date(K.$('#rt').value + 'T00:00:00'); t.setDate(t.getDate() + 1);
+      // bring the last two days of sales in from Square first, so the $ figures are exact (best effort, at most ~20 s)
+      if (K.$('#rt').value >= ymd(new Date(Date.now() - 864e5))) {
+        K.$('#rout').innerHTML = '<div class="muted">Getting the latest sales from Square…</div>';
+        try { await Promise.race([api.importSales(ymd(new Date(Date.now() - 864e5)), ymd(new Date())), new Promise((r) => setTimeout(r, 20000))]); } catch (_) {}
+        K.$('#rout').innerHTML = '<div class="muted">Loading…</div>';
+      }
       try { R.rows = await api.reportRows(f.toISOString(), t.toISOString()); R.loaded = key; draw(); }
       catch (err) { K.$('#rout').innerHTML = `<div class="banner">${esc(err.message)}</div>`; }
     }
@@ -457,6 +464,12 @@
     const avgW = (pairs) => { let u = 0, s = 0; pairs.forEach(([v, w]) => { if (v != null && w) { s += v * w; u += w; } }); return u ? s / u : null; };
     const secs = (a, b) => (a && b ? (new Date(b) - new Date(a)) / 1000 : null);
     const mean = (xs) => { const v = xs.filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    // sales: sum of rows' net cents, shown as $1,234.56 (≈ when any part is estimated from the menu price)
+    const cents = (rs) => rs.reduce((a, r) => a + (Number(r.sales_cents) || 0), 0);
+    const anyEst = (rs) => rs.some((r) => r.price_est && r.sales_cents != null);
+    const hasSales = () => R.rows.some((r) => 'sales_cents' in r);
+    const usd = (c, est) => (hasSales() ? (est ? '≈' : '') + '$' + (c / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
+    const money = (rs) => usd(cents(rs), anyEst(rs));
 
     function draw() {
       const sf = K.$('#rs').value, of = K.$('#ro').value, iq = K.$('#ri').value.trim().toLowerCase();
@@ -479,7 +492,10 @@
       if (R.tab === 'summary') {
         const kp = [
           ['Orders', orders.length], ['Items (units)', stRows.reduce((a, r) => a + r.qty, 0)],
+          ['Sales', money(stRows)],
+          ['Average order value', orders.length ? usd(cents(stRows) / orders.length, anyEst(stRows)) : '—'],
           ['Online orders', `${orders.filter((o) => o.is_online).length} (${orders.length ? Math.round(orders.filter((o) => o.is_online).length / orders.length * 100) : 0}%)`],
+          ['Online sales', money(stRows.filter((r) => r.is_online))],
           ['Avg time to all made', K.dur(mean(clean.map((o) => secs(o.received_at, o.order_prepared_at))))],
           ['Avg time to ready (window done)', K.dur(mean(clean.map((o) => secs(o.received_at, o.order_ready_at))))],
           ['Avg wait for collection', K.dur(mean(clean.map((o) => secs(o.order_ready_at, o.order_completed_at))))],
@@ -495,15 +511,15 @@
         const g = new Map();
         stRows.forEach((r) => {
           const k = r.no_prep ? '__noprep' : r.station_id || '__none';
-          if (!g.has(k)) g.set(k, { name: r.no_prep ? 'No prep (straight to window)' : r.station_name || 'Not assigned', units: 0, lines: 0, orders: new Set(), prep: [], win: [], forced: 0 });
-          const x = g.get(k); x.units += r.prep_units || 0; x.lines++; x.orders.add(r.order_id);
+          if (!g.has(k)) g.set(k, { name: r.no_prep ? 'No prep (straight to window)' : r.station_name || 'Not assigned', units: 0, lines: 0, orders: new Set(), prep: [], win: [], forced: 0, rs: [] });
+          const x = g.get(k); x.units += r.prep_units || 0; x.lines++; x.orders.add(r.order_id); x.rs.push(r);
           x.prep.push([r.avg_prep_sec, r.prep_units - (r.forced_units || 0)]); x.win.push([r.avg_window_sec, r.window_units]); x.forced += r.forced_units || 0;
         });
         const win = { units: stRows.reduce((a, r) => a + (r.window_units || 0), 0), avg: avgW(stRows.map((r) => [r.avg_window_sec, r.window_units])) };
         const list = [...g.values()].sort((a, b) => b.units - a.units);
         const max = Math.max(1, ...list.map((x) => x.units));
-        table = { head: ['Station', 'Units prepared', 'Order lines', 'Orders', 'Avg order → bumped', 'Forced units'],
-          rows: [...list.map((x) => [x.name, x.units, x.lines, x.orders.size, K.dur(avgW(x.prep)), x.forced]), ['Order handling window', win.units, '', '', K.dur(win.avg), '']] };
+        table = { head: ['Station', 'Units prepared', 'Order lines', 'Orders', 'Sales', 'Avg order → bumped', 'Forced units'],
+          rows: [...list.map((x) => [x.name, x.units, x.lines, x.orders.size, money(x.rs), K.dur(avgW(x.prep)), x.forced]), ['Order handling window', win.units, '', '', '', K.dur(win.avg), ''], ['Total', '', '', '', money(stRows), '', '']] };
         out.innerHTML = tableHtml(table, (r, i) => i < list.length ? `<div class="bar" style="width:${Math.round(list[i].units / max * 120)}px"></div>` : '');
         R.table = table; return;
       }
@@ -511,40 +527,42 @@
         const g = new Map();
         stRows.forEach((r) => {
           const k = r.item_name + '|' + (r.variation_name || '');
-          if (!g.has(k)) g.set(k, { name: r.item_name + (r.variation_name ? ' · ' + r.variation_name : ''), station: r.no_prep ? 'No prep' : r.station_name || '—', units: 0, orders: new Set(), prep: [], win: [], box: 0 });
-          const x = g.get(k); x.units += r.qty; x.orders.add(r.order_id); x.prep.push([r.avg_prep_sec, (r.prep_units || 0) - (r.forced_units || 0)]); x.win.push([r.avg_window_sec, r.window_units]); if (r.pack === 'BOX') x.box += r.qty;
+          if (!g.has(k)) g.set(k, { name: r.item_name + (r.variation_name ? ' · ' + r.variation_name : ''), station: r.no_prep ? 'No prep' : r.station_name || '—', units: 0, orders: new Set(), prep: [], win: [], box: 0, rs: [] });
+          const x = g.get(k); x.units += r.qty; x.rs.push(r); x.orders.add(r.order_id); x.prep.push([r.avg_prep_sec, (r.prep_units || 0) - (r.forced_units || 0)]); x.win.push([r.avg_window_sec, r.window_units]); if (r.pack === 'BOX') x.box += r.qty;
         });
-        table = { head: ['Item', 'Station', 'Units', 'Orders', 'Avg order → made', 'Avg order → finished', 'Take away %'],
-          rows: [...g.values()].sort((a, b) => b.units - a.units).map((x) => [x.name, x.station, x.units, x.orders.size, K.dur(avgW(x.prep)), K.dur(avgW(x.win)), Math.round(x.box / x.units * 100) + '%']) };
+        table = { head: ['Item', 'Station', 'Units', 'Orders', 'Sales', 'Avg order → made', 'Avg order → finished', 'Take away %'],
+          rows: [...g.values()].sort((a, b) => b.units - a.units).map((x) => [x.name, x.station, x.units, x.orders.size, money(x.rs), K.dur(avgW(x.prep)), K.dur(avgW(x.win)), Math.round(x.box / x.units * 100) + '%']) };
+        if (table.rows.length) table.rows.push(['Total', '', stRows.reduce((a, r) => a + r.qty, 0), orders.length, money(stRows), '', '', '']);
         out.innerHTML = tableHtml(table); R.table = table; return;
       }
       if (R.tab === 'order') {
-        table = { head: ['Order', 'Time', 'Type', 'Items', 'Units', 'To all made', 'Window', 'To ready', 'Wait to collect', 'Total', 'Status'],
+        table = { head: ['Order', 'Time', 'Type', 'Items', 'Units', 'Sales', 'To all made', 'Window', 'To ready', 'Wait to collect', 'Total', 'Status'],
           rows: orders.sort((a, b) => new Date(b.received_at) - new Date(a.received_at)).map((o) => [
             o.order_no, new Date(o.received_at).toLocaleString([], { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' }), o.is_online ? 'Online' : 'Walk-in',
-            o.items.map((i) => `${i.qty}× ${i.item_name}`).join(', '), o.units,
+            o.items.map((i) => `${i.qty}× ${i.item_name}`).join(', '), o.units, money(o.items),
             K.dur(secs(o.received_at, o.order_prepared_at)), K.dur(secs(o.order_prepared_at, o.order_ready_at)), K.dur(secs(o.received_at, o.order_ready_at)),
             K.dur(secs(o.order_ready_at, o.order_completed_at)), K.dur(secs(o.received_at, o.order_completed_at)),
             (o.order_forced || o.items.some((i) => i.forced_units) ? 'forced · ' : '') + o.order_status]) };
         out.innerHTML = tableHtml(table); R.table = table; return;
       }
       if (R.tab === 'hour') {
-        const g = Array.from({ length: 24 }, (_, h) => ({ h, orders: 0, units: 0, ready: [] }));
-        orders.forEach((o) => { const x = g[new Date(o.received_at).getHours()]; x.orders++; x.units += o.units; if (!o.order_forced) x.ready.push(secs(o.received_at, o.order_ready_at)); });
+        const g = Array.from({ length: 24 }, (_, h) => ({ h, orders: 0, units: 0, ready: [], rs: [] }));
+        orders.forEach((o) => { const x = g[new Date(o.received_at).getHours()]; x.orders++; x.units += o.units; x.rs.push(...o.items); if (!o.order_forced) x.ready.push(secs(o.received_at, o.order_ready_at)); });
         const used = g.filter((x) => x.orders); const max = Math.max(1, ...used.map((x) => x.orders));
-        table = { head: ['Hour', 'Orders', 'Units', 'Avg to ready'],
-          rows: used.map((x) => [`${String(x.h).padStart(2, '0')}:00`, x.orders, x.units, K.dur(mean(x.ready))]) };
+        table = { head: ['Hour', 'Orders', 'Units', 'Sales', 'Avg to ready'],
+          rows: used.map((x) => [`${String(x.h).padStart(2, '0')}:00`, x.orders, x.units, money(x.rs), K.dur(mean(x.ready))]) };
         const wdt = Math.max(320, Math.floor(out.clientWidth / (out.clientWidth > 1100 ? 2 : 1)) - 40);
         const lbl = used.map((x) => `${x.h % 12 || 12}${x.h < 12 ? 'am' : 'pm'}`);
         out.innerHTML = `<div class="vz-grid2" style="margin-top:0">
           ${K.chart.bars({ title: 'Orders by hour', sub: 'kitchen load', width: wdt, height: 220, labels: lbl, fmt: (v) => v + ' orders', axisFmt: (v) => String(Math.round(v)), series: [{ name: 'Orders', color: '--s1', values: used.map((x) => x.orders) }] })}
+          ${hasSales() ? K.chart.bars({ title: 'Sales by hour', sub: 'net, after discounts', width: wdt, height: 220, labels: lbl, fmt: (v) => '$' + v.toFixed(2), axisFmt: (v) => '$' + Math.round(v), series: [{ name: 'Sales', color: '--s2', values: used.map((x) => cents(x.rs) / 100) }] }) : ''}
           ${K.chart.line({ title: 'Average minutes to ready, by hour', sub: `late = over ${lateMin} min`, width: wdt, height: 220, labels: lbl, fmt: (v) => v.toFixed(1) + ' min', axisFmt: (v) => Math.round(v) + 'm', series: [{ name: 'Minutes to ready', color: '--s1', main: true, values: used.map((x) => { const m = mean(x.ready); return m == null ? null : m / 60; }) }] })}
         </div>` + tableHtml(table, (r, i) => `<div class="bar" style="width:${Math.round(used[i].orders / max * 160)}px"></div>`);
         R.table = table;
       }
     }
     function tableHtml(t, extra) {
-      const num = (v) => typeof v === 'number' || /^\d+(\.\d+)?%?$|^\d+m|^—$|^\d+h/.test(String(v));
+      const num = (v) => typeof v === 'number' || /^\d+(\.\d+)?%?$|^\d+m|^—$|^\d+h|^≈?\$[\d,]+(\.\d+)?$/.test(String(v));
       return `<div class="tablewrap"><table class="t"><thead><tr>${t.head.map((h, i) => `<th class="${i && num(t.rows[0]?.[i]) ? 'n' : ''}">${esc(h)}</th>`).join('')}${extra ? '<th></th>' : ''}</tr></thead>
         <tbody>${t.rows.map((r, ri) => `<tr>${r.map((v, i) => `<td class="${i && num(v) ? 'n' : ''}">${esc(v)}</td>`).join('')}${extra ? `<td>${extra(r, ri)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${t.head.length}" class="muted">No data for this period</td></tr>`}</tbody></table></div>`;
     }
