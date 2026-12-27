@@ -59,7 +59,8 @@
 
     // a range that ends today: compare whole days only (today is still trading)
     let note = '';
-    if (from < today() && to >= today()) { to = addDays(today(), -1); note = ' Today is left out until the day is finished — pick “Today” to see it so far.'; }
+    if (to > today()) to = today();
+    if (from < today() && to === today()) note = ' Includes today so far — last week and last year are counted up to the same time of day, so the comparison is fair.';
     const N = daysBetween(from, to);
     const wkShift = N <= 7 ? 7 : Math.ceil(N / 7) * 7;
     const P = { from, to };
@@ -89,7 +90,16 @@
       const hs = (rep.by_hour || []).filter((h) => h.h <= nowH);
       return { orders: hs.reduce((a, h) => a + h.orders, 0), units: hs.reduce((a, h) => a + (h.units || 0), 0), sales: hs.reduce((a, h) => a + h.sales, 0) };
     };
-    const Tc = cur.totals, Tw = cut(wk), Ty = cut(yr);
+    let Tc = cur.totals, Tw = cut(wk), Ty = cut(yr);
+    if (live && N > 1) {
+      // several days ending today: whole earlier days + the last day up to this hour
+      const add = (a, b) => ({ orders: (a.orders || 0) + (b.orders || 0), units: (a.units || 0) + (b.units || 0), sales: (a.sales || 0) + (b.sales || 0) });
+      const lastHours = (rep) => { const hs = (rep.by_hour || []).filter((h) => h.h <= nowH); return { orders: hs.reduce((a, h) => a + h.orders, 0), units: hs.reduce((a, h) => a + (h.units || 0), 0), sales: hs.reduce((a, h) => a + h.sales, 0) }; };
+      try {
+        const [wA, wB, yA, yB] = await Promise.all([api.salesReport(W.from, addDays(W.to, -1)), api.salesReport(W.to, W.to), api.salesReport(Y.from, addDays(Y.to, -1)), api.salesReport(Y.to, Y.to)]);
+        Tw = add(wA.totals, lastHours(wB)); Ty = add(yA.totals, lastHours(yB));
+      } catch (_) {}
+    }
     const aov = (t) => (t.orders ? t.sales / t.orders : 0);
     const share = (rep) => { const on = (rep.by_channel || []).find((c) => c.ch === 'Online'); const all = (rep.by_channel || []).reduce((a, c) => a + c.orders, 0); return all ? (on ? on.orders : 0) / all * 100 : 0; };
     const sinceTxt = live && N === 1 ? ` (to ${nowH % 12 || 12}${nowH < 12 ? 'am' : 'pm'})` : '';
