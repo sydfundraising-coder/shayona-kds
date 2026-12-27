@@ -355,7 +355,10 @@
       return this._chk(await this.sb.from('kds_settings').upsert({ key, value, updated_at: iso(now()) }));
     }
     async reportRows(fromIso, toIso) {
-      return this._all(() => this.sb.from('v_item_report').select('*').gte('received_at', fromIso).lt('received_at', toIso).order('received_at'));
+      // one fast pass in the database (SQL 031); falls back to the old view if 031 hasn't been run yet
+      try { return await this._all(() => this.sb.rpc('kds_report_rows', { p_from: fromIso, p_to: toIso })); }
+      catch (e) { if (!/kds_report_rows|function|schema cache/i.test(e.message || '')) throw e; }
+      return this._all(() => this.sb.from('v_item_report').select('*').gte('received_at', fromIso).lt('received_at', toIso).order('received_at').order('item_id'));
     }
   }
 
@@ -753,7 +756,10 @@
       const out = [];
       this.orders.filter((o) => new Date(o.received_at) >= f && new Date(o.received_at) < t).forEach((o) => {
         this.items.filter((i) => i.order_id === o.id && !i.removed).forEach((it) => {
-          out.push(K.buildReportRow(o, it, this.events.filter((e) => e.order_item_id === it.id), sName[it.station_id]));
+          const row = K.buildReportRow(o, it, this.events.filter((e) => e.order_item_id === it.id), sName[it.station_id]);
+          const ci = this.catalog.find((c) => c.variation_id === it.variation_id) || this.catalog.find((c) => c.item_name === it.item_name);
+          row.sales_cents = ci && ci.price_cents != null ? ci.price_cents * it.qty : null; row.price_est = true;   // demo: menu price
+          out.push(row);
         });
       });
       return out;

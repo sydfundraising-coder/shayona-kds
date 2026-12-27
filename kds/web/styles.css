@@ -703,3 +703,7 @@ body.alerting::after{content:'';position:fixed;inset:0;border:10px solid var(--a
 .refund-banner .rf-it{background:rgba(255,255,255,.14);border-radius:8px;padding:3px 10px}
 .refund-banner b{color:#fff}
 .refund-banner .rf-ok{margin-left:auto;background:#fff;color:#8a1c1c;font-weight:800;border-color:#fff}
+/* v59 — report periods */
+.rp-h{margin:18px 0 8px;font-size:1.05em}
+#rout .tablewrap{overflow-x:auto}
+#rout .tablewrap th:first-child,#rout .tablewrap td:first-child{position:sticky;left:0;z-index:1;background:var(--panel);min-width:150px}
