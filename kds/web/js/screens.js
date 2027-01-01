@@ -107,6 +107,7 @@
   // Big flashing banner across the top: which order just came in and what to make.
   // Stays until tapped (or a few seconds, per screen setting) — for kitchens too loud to hear the chime.
   function newOrderAlert(ctx, news) {
+    return;                                  // switched off everywhere (the chime and the NEW tags on items stay)
     const mode = ctx.p.alert || (ctx.kind === 'station' ? 'tap' : 'off');
     if (mode === 'off') return;
     const byOrder = new Map();
@@ -855,7 +856,6 @@
       <details class="more-settings"><summary>More settings ▸</summary>
       <div class="field"><label>Card size</label>${seg('size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
       <div class="field"><label>Order sorting</label>${seg('sort', [['oldest', 'Oldest first'], ['newest', 'Newest first'], ['online', 'Online first'], ...(ctx.kind === 'window' ? [['ready', 'Ready first']] : [])])}</div>
-      <div class="field"><label>New order alert (flashing banner)</label><div class="row">${seg('alert', [['tap', 'Until tapped'], ['15', '15 seconds'], ['off', 'Off']])}<button class="btn sm" id="alert-test">Test</button></div></div>
       <div class="field"><label>Chime volume</label><div class="row">${seg('vol', [['low', 'Low'], ['med', 'Medium'], ['high', 'Loud']])}<button class="btn sm" id="snd-test">🔔 Test</button></div></div>
       ${ctx.kind !== 'front' ? `<div class="field"><label>All-day count sidebar</label>${seg('sidebar', [['true', 'Show'], ['false', 'Hide']])}</div>` : ''}
       ${ctx.kind === 'window' ? `<div class="field"><label>Make line rows</label>${seg('batch', [['false', 'One row per item'], ['true', 'Group identical (same pack + modifiers)']])}</div>` : ''}
