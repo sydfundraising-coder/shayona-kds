@@ -381,7 +381,7 @@
     };
     relayTimer = setTimeout(tick, 300);
   }
-  K.VERSION = '27 Dec 2026 · report sales v58';
+  K.VERSION = '1 Jan 2027 · no new-order banner v65';
   K.loadConfig = async () => { st.cfg = await api.loadConfig(); K.saveCfgCache && K.saveCfgCache(); };
   let reloadTimer = null, reloading = false, again = false;
   K.reload = function (delay = 120) {
@@ -690,6 +690,16 @@
     };
   }
 
+  // signed in with an account no admin has approved yet (or one that was switched off)
+  function pendingScreen() {
+    K.applyTheme({ theme: 'dark' });
+    document.getElementById('app').innerHTML = `<div class="login card"><h2 style="margin-top:0">Waiting for approval</h2>
+      <p class="muted">This account (<b>${K.esc(api.user?.email || '')}</b>) hasn't been approved to use the KDS yet. Ask an admin to approve it in <b>Admin → Users</b>, then tap Try again.</p>
+      <div class="actions"><button class="btn" id="pso">Sign out</button><span class="grow"></span><button class="btn primary" id="ptry">Try again</button></div></div>`;
+    K.$('#ptry').onclick = () => location.reload();
+    K.$('#pso').onclick = async () => { try { localStorage.setItem('kds.signout', 'manual'); await api.signOut(); } catch (_) {} location.reload(); };
+  }
+
   // ------------------------------------------------------------------ boot
   async function boot() {
     if (K.redirecting) return;
@@ -716,6 +726,7 @@
       const ok = await api.init();
       if (ok === 'offline') { clearInterval(watch); return K.hasCache() ? K.startOffline() : reconnectScreen(); }
       if (!ok) { clearInterval(watch); return loginScreen(); }
+      if (api.mode === 'live' && api.role !== 'staff' && api.role !== 'admin') { clearInterval(watch); return pendingScreen(); }
       step = 'Loading menu, stations and settings';
       await K.loadConfig();
       clearInterval(watch);

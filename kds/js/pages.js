@@ -411,7 +411,8 @@
         <input type="date" id="rf" value="${ymd(today)}"><span class="muted">to</span><input type="date" id="rt" value="${ymd(today)}">
         <span id="kfil" class="row" style="flex-wrap:wrap"><select id="rs"><option value="">All stations</option>${st.cfg.stations.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
         <select id="ro"><option value="">Walk-in + online</option><option value="online">Online only</option><option value="walkin">Walk-in only</option></select>
-        <input id="ri" placeholder="Item contains…" style="width:160px"></span>
+        <input id="ri" placeholder="Item contains…" style="width:160px">
+        <select id="rg" title="Show the figures as one total, or split by day, week or month"><option value="total">Totals for the period</option><option value="day">Day by day</option><option value="week">Week by week</option><option value="month">Month by month</option></select></span>
         <button class="btn primary" id="rgo">Run report</button>
       </div>
       <div class="tabs" id="rtabs">${[['sales', 'Sales & trends'], ['summary', 'Kitchen summary'], ['station', 'By station'], ['item', 'By item'], ['order', 'By order'], ['hour', 'By hour']].map(([k, l], i) => `<button data-t="${k}" class="${k === tab0 ? 'on' : ''}">${l}</button>`).join('')}
@@ -434,6 +435,8 @@
     K.$('#rtabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; K.$$('#rtabs [data-t]').forEach((x) => x.classList.toggle('on', x === b)); R.tab = b.dataset.t; history.replaceState(null, '', '#/reports?tab=' + R.tab); run(); };
     K.$('#rgo').onclick = () => { R.loaded = ''; run(); };
     ['rs', 'ro'].forEach((id) => (K.$('#' + id).onchange = draw)); K.$('#ri').oninput = draw;
+    try { K.$('#rg').value = localStorage.getItem('kds.rep.grp') || 'total'; if (K.$('#rg').selectedIndex < 0) K.$('#rg').value = 'total'; } catch (_) {}
+    K.$('#rg').onchange = () => { try { localStorage.setItem('kds.rep.grp', K.$('#rg').value); } catch (_) {} draw(); };
     K.$('#csv').onclick = () => {
       if (!R.table) return;
       const csv = [R.table.head, ...R.table.rows].map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -471,11 +474,8 @@
     const usd = (c, est) => (hasSales() ? (est ? '≈' : '') + '$' + (c / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
     const money = (rs) => usd(cents(rs), anyEst(rs));
 
-    function draw() {
-      const sf = K.$('#rs').value, of = K.$('#ro').value, iq = K.$('#ri').value.trim().toLowerCase();
-      let rows = R.rows.filter((r) => r.order_status !== 'cancelled');
-      if (of) rows = rows.filter((r) => (of === 'online') === !!r.is_online);
-      if (iq) rows = rows.filter((r) => r.item_name.toLowerCase().includes(iq));
+    // one tab's figures for a set of rows → { html, table, kp }
+    function view(rows, sf, charts) {
       const stRows = sf ? rows.filter((r) => r.station_id === sf) : rows;
       // orders
       const om = new Map();
@@ -504,8 +504,8 @@
           ['Take away / Dine-in units', `${stRows.filter((r) => r.pack === 'BOX').reduce((a, r) => a + r.qty, 0)} / ${stRows.filter((r) => r.pack !== 'BOX').reduce((a, r) => a + r.qty, 0)}`],
           ['Forced / closed orders', orders.length - clean.length],
         ];
-        out.innerHTML = `<div class="kpis">${kp.map(([l, v]) => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div></div>`).join('')}</div>`;
-        R.table = { head: ['Metric', 'Value'], rows: kp }; return;
+        return { html: `<div class="kpis">${kp.map(([l, v]) => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div></div>`).join('')}</div>`,
+          table: { head: ['Metric', 'Value'], rows: kp }, kp };
       }
       if (R.tab === 'station') {
         const g = new Map();
@@ -520,8 +520,7 @@
         const max = Math.max(1, ...list.map((x) => x.units));
         table = { head: ['Station', 'Units prepared', 'Order lines', 'Orders', 'Sales', 'Avg order → bumped', 'Forced units'],
           rows: [...list.map((x) => [x.name, x.units, x.lines, x.orders.size, money(x.rs), K.dur(avgW(x.prep)), x.forced]), ['Order handling window', win.units, '', '', '', K.dur(win.avg), ''], ['Total', '', '', '', money(stRows), '', '']] };
-        out.innerHTML = tableHtml(table, (r, i) => i < list.length ? `<div class="bar" style="width:${Math.round(list[i].units / max * 120)}px"></div>` : '');
-        R.table = table; return;
+        return { html: tableHtml(table, (r, i) => i < list.length ? `<div class="bar" style="width:${Math.round(list[i].units / max * 120)}px"></div>` : ''), table };
       }
       if (R.tab === 'item') {
         const g = new Map();
@@ -533,7 +532,7 @@
         table = { head: ['Item', 'Station', 'Units', 'Orders', 'Sales', 'Avg order → made', 'Avg order → finished', 'Take away %'],
           rows: [...g.values()].sort((a, b) => b.units - a.units).map((x) => [x.name, x.station, x.units, x.orders.size, money(x.rs), K.dur(avgW(x.prep)), K.dur(avgW(x.win)), Math.round(x.box / x.units * 100) + '%']) };
         if (table.rows.length) table.rows.push(['Total', '', stRows.reduce((a, r) => a + r.qty, 0), orders.length, money(stRows), '', '', '']);
-        out.innerHTML = tableHtml(table); R.table = table; return;
+        return { html: tableHtml(table), table };
       }
       if (R.tab === 'order') {
         table = { head: ['Order', 'Time', 'Type', 'Items', 'Units', 'Sales', 'To all made', 'Window', 'To ready', 'Wait to collect', 'Total', 'Status'],
@@ -543,7 +542,7 @@
             K.dur(secs(o.received_at, o.order_prepared_at)), K.dur(secs(o.order_prepared_at, o.order_ready_at)), K.dur(secs(o.received_at, o.order_ready_at)),
             K.dur(secs(o.order_ready_at, o.order_completed_at)), K.dur(secs(o.received_at, o.order_completed_at)),
             (o.order_forced || o.items.some((i) => i.forced_units) ? 'forced · ' : '') + o.order_status]) };
-        out.innerHTML = tableHtml(table); R.table = table; return;
+        return { html: tableHtml(table), table };
       }
       if (R.tab === 'hour') {
         const g = Array.from({ length: 24 }, (_, h) => ({ h, orders: 0, units: 0, ready: [], rs: [] }));
@@ -553,14 +552,53 @@
           rows: used.map((x) => [`${String(x.h).padStart(2, '0')}:00`, x.orders, x.units, money(x.rs), K.dur(mean(x.ready))]) };
         const wdt = Math.max(320, Math.floor(out.clientWidth / (out.clientWidth > 1100 ? 2 : 1)) - 40);
         const lbl = used.map((x) => `${x.h % 12 || 12}${x.h < 12 ? 'am' : 'pm'}`);
-        out.innerHTML = `<div class="vz-grid2" style="margin-top:0">
+        const bars = tableHtml(table, (r, i) => `<div class="bar" style="width:${Math.round(used[i].orders / max * 160)}px"></div>`);
+        if (!charts) return { html: bars, table };
+        return { table, html: `<div class="vz-grid2" style="margin-top:0">
           ${K.chart.bars({ title: 'Orders by hour', sub: 'kitchen load', width: wdt, height: 220, labels: lbl, fmt: (v) => v + ' orders', axisFmt: (v) => String(Math.round(v)), series: [{ name: 'Orders', color: '--s1', values: used.map((x) => x.orders) }] })}
           ${hasSales() ? K.chart.bars({ title: 'Sales by hour', sub: 'net, after discounts', width: wdt, height: 220, labels: lbl, fmt: (v) => '$' + v.toFixed(2), axisFmt: (v) => '$' + Math.round(v), series: [{ name: 'Sales', color: '--s2', values: used.map((x) => cents(x.rs) / 100) }] }) : ''}
           ${K.chart.line({ title: 'Average minutes to ready, by hour', sub: `late = over ${lateMin} min`, width: wdt, height: 220, labels: lbl, fmt: (v) => v.toFixed(1) + ' min', axisFmt: (v) => Math.round(v) + 'm', series: [{ name: 'Minutes to ready', color: '--s1', main: true, values: used.map((x) => { const m = mean(x.ready); return m == null ? null : m / 60; }) }] })}
-        </div>` + tableHtml(table, (r, i) => `<div class="bar" style="width:${Math.round(used[i].orders / max * 160)}px"></div>`);
-        R.table = table;
+        </div>` + bars };
       }
+      return { html: '', table: { head: [], rows: [] } };
     }
+
+    // period grouping: totals, or day / week / month
+    const bucketKey = (iso, g) => {
+      const d = new Date(iso);
+      if (g === 'week') { d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); }
+      return g === 'month' ? ymd(d).slice(0, 7) : ymd(d);
+    };
+    const bucketLabel = (k, g) => g === 'month' ? new Date(k + '-15T12:00:00').toLocaleDateString([], { month: 'long', year: 'numeric' })
+      : (g === 'week' ? 'Week of ' : '') + new Date(k + 'T12:00:00').toLocaleDateString([], { weekday: g === 'week' ? undefined : 'short', day: 'numeric', month: 'short', year: g === 'week' ? 'numeric' : undefined });
+
+    function draw() {
+      const sf = K.$('#rs').value, of = K.$('#ro').value, iq = K.$('#ri').value.trim().toLowerCase(), grp = K.$('#rg').value;
+      let rows = R.rows.filter((r) => r.order_status !== 'cancelled');
+      if (of) rows = rows.filter((r) => (of === 'online') === !!r.is_online);
+      if (iq) rows = rows.filter((r) => r.item_name.toLowerCase().includes(iq));
+      const out = K.$('#rout');
+      const buckets = new Map();
+      if (grp !== 'total') rows.forEach((r) => { const k = bucketKey(r.received_at, grp); if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(r); });
+      const keys = [...buckets.keys()].sort();
+      if (grp === 'total' || !keys.length) { const v = view(rows, sf, true); out.innerHTML = v.html; R.table = v.table; return; }
+      const L = (k) => bucketLabel(k, grp);
+      if (R.tab === 'summary') {
+        const all = view(rows, sf, false).kp, per = keys.map((k) => view(buckets.get(k), sf, false).kp);
+        const table = { head: ['Metric', ...keys.map(L), 'Total'], rows: all.map((m, i) => [m[0], ...per.map((x) => x[i][1]), m[1]]) };
+        out.innerHTML = tableHtml(table); R.table = table; return;
+      }
+      // other tabs: a short overview of each period, then the full table for each period
+      const inSt = (r) => !sf || r.station_id === sf;
+      const ov = { head: ['Period', 'Orders', 'Units', 'Sales'], rows: keys.map((k) => { const b = buckets.get(k).filter(inSt);
+        return [L(k), new Set(b.map((r) => r.order_id)).size, b.reduce((a, r) => a + r.qty, 0), money(b)]; }) };
+      const allSt = rows.filter(inSt);
+      ov.rows.push(['Total', new Set(allSt.map((r) => r.order_id)).size, allSt.reduce((a, r) => a + r.qty, 0), money(allSt)]);
+      const secs2 = keys.map((k) => ({ k, v: view(buckets.get(k), sf, false) }));
+      out.innerHTML = `<h3 class="rp-h">Overview</h3>` + tableHtml(ov) + secs2.map((x) => `<h3 class="rp-h">${esc(L(x.k))}</h3>` + x.v.html).join('');
+      R.table = { head: ['Period', ...secs2[0].v.table.head], rows: secs2.flatMap((x) => x.v.table.rows.map((r) => [L(x.k), ...r])) };
+    }
+
     function tableHtml(t, extra) {
       const num = (v) => typeof v === 'number' || /^\d+(\.\d+)?%?$|^\d+m|^—$|^\d+h|^≈?\$[\d,]+(\.\d+)?$/.test(String(v));
       return `<div class="tablewrap"><table class="t"><thead><tr>${t.head.map((h, i) => `<th class="${i && num(t.rows[0]?.[i]) ? 'n' : ''}">${esc(h)}</th>`).join('')}${extra ? '<th></th>' : ''}</tr></thead>

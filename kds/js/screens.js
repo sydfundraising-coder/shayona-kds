@@ -107,6 +107,7 @@
   // Big flashing banner across the top: which order just came in and what to make.
   // Stays until tapped (or a few seconds, per screen setting) — for kitchens too loud to hear the chime.
   function newOrderAlert(ctx, news) {
+    return;                                  // switched off everywhere (the chime and the NEW tags on items stay)
     const mode = ctx.p.alert || (ctx.kind === 'station' ? 'tap' : 'off');
     if (mode === 'off') return;
     const byOrder = new Map();
@@ -855,7 +856,6 @@
       <details class="more-settings"><summary>More settings ▸</summary>
       <div class="field"><label>Card size</label>${seg('size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}</div>
       <div class="field"><label>Order sorting</label>${seg('sort', [['oldest', 'Oldest first'], ['newest', 'Newest first'], ['online', 'Online first'], ...(ctx.kind === 'window' ? [['ready', 'Ready first']] : [])])}</div>
-      <div class="field"><label>New order alert (flashing banner)</label><div class="row">${seg('alert', [['tap', 'Until tapped'], ['15', '15 seconds'], ['off', 'Off']])}<button class="btn sm" id="alert-test">Test</button></div></div>
       <div class="field"><label>Chime volume</label><div class="row">${seg('vol', [['low', 'Low'], ['med', 'Medium'], ['high', 'Loud']])}<button class="btn sm" id="snd-test">🔔 Test</button></div></div>
       ${ctx.kind !== 'front' ? `<div class="field"><label>All-day count sidebar</label>${seg('sidebar', [['true', 'Show'], ['false', 'Hide']])}</div>` : ''}
       ${ctx.kind === 'window' ? `<div class="field"><label>Make line rows</label>${seg('batch', [['false', 'One row per item'], ['true', 'Group identical (same pack + modifiers)']])}</div>` : ''}
@@ -977,7 +977,7 @@
     document.getElementById('app').innerHTML = `<div class="pboard two"><section class="prep"><h2>Preparing</h2><div class="nums" id="pb-prep"></div></section>
       <section class="serving"><h2>Now serving</h2><div class="nums" id="pb-ready"></div>
       <div class="pb-key"><span class="k part"></span>Part of your order is ready <span class="k all"></span>Whole order ready</div></section></div>
-      ${window.qrcode ? `<div class="pb-qr"><div class="pb-qr-code">${(() => { const qr = qrcode(0, 'M'); qr.addData(location.origin + '/track'); qr.make(); return qr.createSvgTag({ cellSize: 6, margin: 1, scalable: true }); })()}</div><div><b>Get a buzz when it's ready</b><span>Scan · type your order number · tap Turn on alerts</span></div></div>` : ''}
+      ${window.qrcode ? `<div class="pb-qr"><div class="pb-qr-code">${(() => { const qr = qrcode(0, 'M'); qr.addData(location.origin + '/track'); qr.make(); return qr.createSvgTag({ cellSize: 6, margin: 1, scalable: true }); })()}</div><div><b>Get a buzz when it's ready</b><span>Scan · type your order number or name · tap Turn on alerts</span></div></div>` : ''}
       <a href="#/" class="iconbtn" style="position:fixed;left:8px;bottom:8px;opacity:.25">←</a>`;
     K.$('.pboard').onclick = () => { K.unlockAudio(); K.keepAwake(); document.documentElement.requestFullscreen?.().catch(() => {}); };
     K.routes.board.onData();
