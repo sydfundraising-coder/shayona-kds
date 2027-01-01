@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shayona Cafe · Order online</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<!-- TV screen: "We're busy with walk-in orders — order online" with QR codes to order and to track the order.
+     Open full screen on the TV: https://kds.shayona.com.au/busy.html
+     Optional: ?order=<online ordering link>  (default https://www.shayona.com.au/cafe) -->
+<style>
+  :root{--green:#0f4d2e;--green2:#17683f;--gold:#e0a21b;--red:#b3261e;--navy:#15243b;--cream:#fbf3e4;--ink:#15243b;--muted:#5b6472}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--cream);overflow:hidden}
+  body{font-family:'Poppins','Segoe UI',system-ui,sans-serif;color:var(--ink);
+    background:radial-gradient(120vh 90vh at 12% 8%,#fff8ea 0%,transparent 60%),radial-gradient(110vh 90vh at 95% 100%,#f3e2c2 0%,transparent 60%),var(--cream)}
+  .wrap{height:100vh;display:grid;grid-template-rows:auto 1fr auto;padding:3.2vh 4vw 0}
+  header{display:flex;align-items:center;justify-content:space-between;gap:3vw}
+  .logo{height:11vh;object-fit:contain}
+  .live{display:flex;align-items:center;gap:1.2vh;background:var(--red);color:#fff;font-weight:800;font-size:2.6vh;letter-spacing:.35vh;
+    text-transform:uppercase;padding:1.1vh 2.6vh;border-radius:99vh;box-shadow:0 .8vh 2vh rgba(179,38,30,.28)}
+  .dot{width:1.6vh;height:1.6vh;border-radius:50%;background:#fff;animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+  main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:4vw;align-items:center;min-height:0}
+  h1{font-weight:900;font-size:8.6vh;line-height:1.02;color:var(--green);letter-spacing:-.1vh}
+  h1 .hl{color:var(--red)}
+  .sub{margin-top:2.6vh;font-size:3.6vh;font-weight:600;line-height:1.3;color:var(--navy)}
+  .sub b{color:var(--green2)}
+  .steps{display:flex;gap:1.2vh;margin-top:4.5vh;flex-wrap:nowrap;align-items:center}
+  .step{display:flex;align-items:center;gap:1.4vh;background:#fff;border:.25vh solid #ecdcbc;border-radius:2vh;padding:1.3vh 1.6vh;white-space:nowrap;
+    font-weight:700;font-size:2.3vh;box-shadow:0 .6vh 1.6vh rgba(21,36,59,.07)}
+  .step i{font-style:normal;display:grid;place-items:center;width:4.6vh;height:4.6vh;border-radius:50%;color:#fff;font-weight:800;font-size:2.4vh;flex:none}
+  .s1 i{background:var(--green)} .s2 i{background:var(--red)} .s3 i{background:var(--gold)}
+  .arrow{align-self:center;font-size:2.6vh;color:#b89a62;font-weight:800}
+  .qrs{display:grid;grid-template-columns:1fr 1fr;gap:3vh}
+  .card{background:#fff;border-radius:3vh;padding:3vh 2.6vh 2.6vh;text-align:center;box-shadow:0 1.6vh 4vh rgba(21,36,59,.14);border:.35vh solid transparent}
+  .card.order{border-color:var(--gold)}
+  .card.track{border-color:var(--green)}
+  .tag{display:inline-block;white-space:nowrap;font-weight:800;font-size:2vh;letter-spacing:.2vh;text-transform:uppercase;color:#fff;border-radius:1.2vh;padding:.7vh 1.8vh;margin-bottom:2vh}
+  .order .tag{background:var(--red)} .track .tag{background:var(--green)}
+  .qr{width:100%;aspect-ratio:1;display:grid;place-items:center}
+  .qr svg{width:100%;height:100%;display:block}
+  .card h3{margin-top:1.6vh;font-weight:800;font-size:3vh;line-height:1.15;color:var(--navy)}
+  .card p{margin-top:.6vh;font-size:2vh;font-weight:500;color:var(--muted);line-height:1.35}
+  .url{margin-top:1vh;font-weight:700;font-size:2.1vh;color:var(--green2);word-break:break-all}
+  footer{margin:0 -4vw;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;gap:5vw;padding:2.2vh 4vw;font-size:2.4vh;font-weight:600}
+  footer b{color:var(--gold);font-weight:800;letter-spacing:.15vh;text-transform:uppercase;font-size:1.9vh;display:block}
+  footer .sep{width:.2vh;align-self:stretch;background:rgba(255,255,255,.25)}
+  @media (max-aspect-ratio:1/1){                 /* portrait screens: size by width */
+    .wrap{padding:3vw 5vw 0;gap:3vw}
+    .logo{height:13vw} .live{font-size:3vw;padding:1.4vw 3vw;gap:1.4vw} .dot{width:2vw;height:2vw}
+    main{grid-template-columns:minmax(0,1fr);gap:4vw;align-content:start;padding-top:3vw}
+    main>section{min-width:0}
+    h1{font-size:8.2vw} .sub{font-size:3.7vw;margin-top:2.4vw}
+    .steps{margin-top:3.6vw;gap:1.2vw;flex-wrap:nowrap} .step{font-size:2.5vw;padding:1.3vw 1.5vw;border-radius:2vw;gap:1.2vw} .step i{width:4.8vw;height:4.8vw;font-size:2.6vw} .arrow{font-size:2.8vw}
+    .qrs{gap:4vw;grid-template-columns:repeat(2,minmax(0,1fr))} .card{padding:3vw 3vw 3vw;border-radius:3.4vw} .tag{font-size:2.5vw;letter-spacing:.15vw;padding:1vw 2vw;margin-bottom:2.6vw;border-radius:1.6vw}
+    .card h3{font-size:3.6vw;margin-top:2vw} .card p{font-size:2.6vw} .url{font-size:2.8vw}
+    footer{margin:0 -5vw;padding:3.4vw 5vw;font-size:3.2vw;gap:4vw} footer b{font-size:2.5vw}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img class="logo" src="icons/shayona-logo.png" alt="Shayona Vegetarian">
+    <div class="live"><span class="dot"></span>Busy right now</div>
+  </header>
+  <main>
+    <section>
+      <h1>We're busy with<br>walk-in orders.<br><span class="hl">Skip the queue —</span><br>order online!</h1>
+      <p class="sub">Scan, order and pay on your phone, then <b>collect from the cafe counter</b> when it's ready.</p>
+      <div class="steps">
+        <div class="step s1"><i>1</i>Order</div><span class="arrow">→</span>
+        <div class="step s2"><i>2</i>Pay online</div><span class="arrow">→</span>
+        <div class="step s3"><i>3</i>Collect at cafe counter</div>
+      </div>
+    </section>
+    <section class="qrs">
+      <div class="card order">
+        <span class="tag">Order online</span>
+        <div class="qr" id="qrOrder"></div>
+        <h3>Scan to order now</h3>
+        <div class="url" id="orderUrl"></div>
+      </div>
+      <div class="card track">
+        <span class="tag">Track your order</span>
+        <div class="qr" id="qrTrack"></div>
+        <h3>Already ordered?</h3>
+        <p>Scan, type your order number or name, and get a buzz when it's ready.</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div><b>Collection</b>230 Aldington Road, Kemps Creek NSW 2178</div>
+    <span class="sep"></span>
+    <div><b>Online ordering hours</b>10:00 AM – 7:30 PM daily</div>
+  </footer>
+</div>
+<script src="js/vendor/qrcode.js?v=20270101a"></script>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search);
+  const orderUrl = q.get('order') || 'https://www.shayona.com.au/cafe';
+  const trackUrl = location.origin + '/track';
+  const svg = (text) => { const qr = qrcode(0, 'M'); qr.addData(text); qr.make(); return qr.createSvgTag({ cellSize: 8, margin: 1, scalable: true }); };
+  document.getElementById('qrOrder').innerHTML = svg(orderUrl);
+  document.getElementById('qrTrack').innerHTML = svg(trackUrl);
+  document.getElementById('orderUrl').textContent = orderUrl.replace(/^https?:\/\/(www\.)?/, '');
+  // keep the TV fresh: reload once an hour (picks up any update to this page)
+  setTimeout(() => location.reload(), 60 * 60e3);
+})();
+</script>
+</body>
+</html>

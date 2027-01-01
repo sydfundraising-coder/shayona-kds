@@ -205,11 +205,11 @@
   function askScreen(msg) {
     clearTimeout(timer); stopAlarm();
     root.innerHTML = `<div class="wrap"><header><div class="brand">Shayona Cafe</div><div class="sub">Get told the moment your order is ready</div></header>
-      <div class="card"><form id="f"><label for="no">Your order number</label>
-        <input id="no" inputmode="numeric" autocomplete="off" placeholder="e.g. 105" maxlength="10" required value="${esc(q.get('o') || '')}">
+      <div class="card"><form id="f"><label for="no">Your order number or name</label>
+        <input id="no" autocomplete="off" autocapitalize="words" placeholder="e.g. 105 or Priya" maxlength="40" required value="${esc(q.get('o') || '')}">
         ${msg ? `<div class="warnmsg" style="margin-top:12px">${msg}</div>` : ''}
         <button class="btn" type="submit">🔔 Notify me when it's ready</button></form>
-        <div class="hint">Your order number is on your receipt, or ask at the counter.<br>No app or sign-up needed. Allow notifications and your phone will alert you <b>even with the screen off</b> — or just keep this page open and it will ring here.</div></div>
+        <div class="hint">Your order number is on your receipt. Ordered online? Type the name you ordered under.<br>No app or sign-up needed. Allow notifications and your phone will alert you <b>even with the screen off</b> — or just keep this page open and it will ring here.</div></div>
       <footer>Shayona Cafe · order tracker</footer></div>`;
     const f = document.getElementById('f');
     f.onsubmit = (e) => {
@@ -220,6 +220,8 @@
     };
   }
 
+  // how we call the order: by name for online orders, otherwise by number
+  const lbl = (d, no) => (d && d.name ? d.name + (d.order_no && d.order_no !== d.name && /^\d+$/.test(String(d.order_no)) ? ' · #' + d.order_no : '') : '#' + ((d && d.order_no) || no));
   function trackScreen(no, d) {
     const total = d.total || 0, done = d.collected || 0, can = d.collectable || 0;
     const readyUnits = (d.items || []).reduce((a, i) => a + Math.max(0, (i.ready || 0)), 0);
@@ -227,7 +229,7 @@
     const status = d.status === 'ready' ? 'Ready!' : d.status === 'completed' ? 'Collected — enjoy! 🙏' : d.status === 'cancelled' ? 'This order was cancelled' : `Preparing<span class="dots"></span>`;
     const sub = d.status === 'ready' ? 'Please collect from the counter' : d.status === 'completed' ? '' : d.status === 'cancelled' ? 'Please speak to the counter' : 'We\'ll ring and vibrate your phone when it\'s ready';
     root.innerHTML = `<div class="wrap"><header><div class="brand">Shayona Cafe</div></header>
-      <div class="card"><div class="ono">Order<b>#${esc(d.order_no || no)}</b></div>
+      <div class="card"><div class="ono">Order<b>${esc(lbl(d, no))}</b></div>
         <div class="status">${status}<small>${sub}</small></div>
         ${d.status !== 'completed' && d.status !== 'cancelled' ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}
         ${d.status !== 'ready' && d.status !== 'completed' && can > 0 ? `<div class="part">Part of your order is ready — you can collect ${can} item${can > 1 ? 's' : ''} now</div>` : ''}
@@ -236,7 +238,7 @@
       ${d.status !== 'completed' && d.status !== 'cancelled' ? pushBox(no) : ''}
       <button class="btn ghost" id="chg">Track a different order</button>
       <footer>Updates automatically</footer></div>
-      <div class="ready hidden" id="rdy"><div class="big">🔔</div><div class="t" id="rdy-t">Your order #${esc(d.order_no || no)} is READY</div><div class="s" id="rdy-s">Please collect it from the counter</div><button class="btn" id="got">Got it 👍</button></div>`;
+      <div class="ready hidden" id="rdy"><div class="big">🔔</div><div class="t" id="rdy-t">Your order ${esc(lbl(d, no))} is READY</div><div class="s" id="rdy-s">Please collect it from the counter</div><button class="btn" id="got">Got it 👍</button></div>`;
     document.getElementById('chg').onclick = () => { disablePush(); try { localStorage.removeItem('track'); localStorage.removeItem(pushKey(no)); } catch (_) {} askScreen(); };
     const pt = document.getElementById('pushtest');
     if (pt) { pt.disabled = Date.now() < testUntil + 5000; pt.onclick = async () => {
@@ -264,16 +266,19 @@
     let d;
     try { d = await fetchOrder(st.no); }
     catch (e) { if (!root.querySelector('.ono')) root.innerHTML = `<div class="wrap"><div class="card"><div class="status">Connecting<span class="dots"></span><small>Check your phone has internet. We'll keep trying.</small></div></div></div>`; timer = setTimeout(track, 6000); return; }
+    if (d && d.ambiguous) { try { localStorage.removeItem('track'); } catch (_) {} return askScreen(`There's more than one order under <b>${esc(st.no)}</b> today. Please type your full name, or the order number from your receipt or confirmation.`); }
     if (!d || !d.found) {
       notFoundSince = notFoundSince || Date.now();
-      if (Date.now() - notFoundSince > 5 * 60e3) return askScreen(`We couldn't find order <b>#${esc(st.no)}</b> for today. Please check the number on your receipt.`);
-      root.innerHTML = `<div class="wrap"><header><div class="brand">Shayona Cafe</div></header><div class="card"><div class="ono">Order<b>#${esc(st.no)}</b></div>
-        <div class="status">Looking for your order<span class="dots"></span><small>It can take a moment to reach the kitchen. If the number is wrong, change it below.</small></div></div>
-        <button class="btn ghost" id="chg">Change order number</button></div>`;
+      if (Date.now() - notFoundSince > 5 * 60e3) return askScreen(`We couldn't find an order <b>${/^\d+$/.test(st.no) ? '#' : ''}${esc(st.no)}</b> for today. Please check the number on your receipt, or the name you ordered under.`);
+      root.innerHTML = `<div class="wrap"><header><div class="brand">Shayona Cafe</div></header><div class="card"><div class="ono">Order<b>${/^\d+$/.test(st.no) ? '#' : ''}${esc(st.no)}</b></div>
+        <div class="status">Looking for your order<span class="dots"></span><small>It can take a moment to reach the kitchen. If it's wrong, change it below.</small></div></div>
+        <button class="btn ghost" id="chg">Change number or name</button></div>`;
       document.getElementById('chg').onclick = () => { try { localStorage.removeItem('track'); } catch (_) {} askScreen(); };
       timer = setTimeout(track, 5000); return;
     }
     notFoundSince = null;
+    // found by name: keep following it by its order number from now on (names can repeat later in the day)
+    if (d.track_no && st.no !== d.track_no && !/^\d+$/.test(st.no)) { patch({ no: d.track_no }); st.no = d.track_no; }
     try { if (q.get('o') !== st.no) history.replaceState(null, '', location.pathname + '?o=' + encodeURIComponent(st.no)); } catch (_) {}
     if (d.status !== 'completed' && d.status !== 'cancelled' && pushCapable && !pushOn(st.no) && Notification.permission === 'granted' && !pushBusy && pushErr !== 'failed') await enablePush(st.no, false);
     trackScreen(st.no, d);
@@ -283,14 +288,14 @@
     const ringAgain = st.ackAt && remindMs && Date.now() - st.ackAt >= remindMs;
     if (d.status === 'ready' && (!st.ackAt || ringAgain)) {
       if (ringAgain) {
-        document.getElementById('rdy-t').textContent = `Your order #${d.order_no} is still waiting`;
+        document.getElementById('rdy-t').textContent = `Your order ${lbl(d)} is still waiting`;
         document.getElementById('rdy-s').textContent = 'Please come and collect it from the counter';
       }
       document.getElementById('rdy').classList.remove('hidden'); if (!alarm) startAlarm();
-      notify(ringAgain ? `Order #${d.order_no} is still waiting for you` : `Order #${d.order_no} is ready!`, 'Please collect it from the counter.');
+      notify(ringAgain ? `Order ${lbl(d)} is still waiting for you` : `Order ${lbl(d)} is ready!`, 'Please collect it from the counter.');
     } else if (d.status !== 'ready' && d.status !== 'completed' && can > (st.seenPart || 0)) {
       patch({ seenPart: can }); tone([1175, 1568], .2, 1); buzz([400, 150, 400]);
-      notify(`Part of order #${d.order_no} is ready`, `You can collect ${can} item${can > 1 ? 's' : ''} now.`);
+      notify(`Part of order ${lbl(d)} is ready`, `You can collect ${can} item${can > 1 ? 's' : ''} now.`);
     }
     if (d.status === 'completed' || d.status === 'cancelled') { stopAlarm(); return; }      // all done: stop checking
     timer = setTimeout(track, document.visibilityState !== 'visible' ? 20000 : (live && pushOn(st.no)) ? 12000 : 6000);   // alerts on: the push does the waking, so check less often

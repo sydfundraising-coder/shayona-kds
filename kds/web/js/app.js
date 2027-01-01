@@ -381,7 +381,7 @@
     };
     relayTimer = setTimeout(tick, 300);
   }
-  K.VERSION = '27 Dec 2026 · open online sales v61';
+  K.VERSION = '27 Dec 2026 · track by name v63';
   K.loadConfig = async () => { st.cfg = await api.loadConfig(); K.saveCfgCache && K.saveCfgCache(); };
   let reloadTimer = null, reloading = false, again = false;
   K.reload = function (delay = 120) {
